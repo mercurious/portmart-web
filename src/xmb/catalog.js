@@ -1,6 +1,6 @@
 // The published catalog (portmart's CONTRACT R8) as the XMB reads it. normalize() and rows() are pure, for the tests.
 //
-// Media per app, in order: a catalog video loop (media.web.video), else a labelled placeholder loop; then the
+// Media per app, in order: a catalog video loop (media.web.video) when available, then the
 // catalog stills (media.web.stills, WebP; or the screens' PNGs from a catalog built before media.web), else
 // labelled placeholder art. Private apps are kept with `private: true`; the web context hides them.
 
@@ -12,7 +12,6 @@ export const CATEGORIES = ['play', 'studio', 'chat', 'media', 'net', 'system'];
 export const PLACEHOLDERS = {
   autojam: { stills: ['/placeholder/autojam/1.webp'] },
   'rap-machine-gemma': { stills: ['/placeholder/rap-machine-gemma/1.webp'] },
-  'voxel-gt': { loop: '/placeholder/voxel-gt/preview.mp4' },
 };
 
 export function normalize(doc, url = CATALOG_URL) {
@@ -50,8 +49,6 @@ function mediaOf(id, m, dir) {
   if (web.video) {
     out.push({ kind: 'video', src: dir + web.video.mp4, av1: dir + web.video.webm, poster: dir + web.video.poster,
       caption: web.video.caption, label: web.video.prototype ? 'EARLY BUILD' : '' });
-  } else if (ph.loop) {
-    out.push({ kind: 'video', src: ph.loop, caption: 'a pan over real captures', label: 'PREVIEW LOOP · PLACEHOLDER' });
   }
   const stills = web.stills || m.screens || [];
   for (const s of stills) out.push({ kind: 'img', src: dir + s.file, caption: s.caption, label: s.prototype ? 'EARLY BUILD' : '' });

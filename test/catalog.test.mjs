@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { CATALOG_URL, PLACEHOLDERS, normalize, rows } from '../src/xmb/catalog.js';
+import { CATALOG_URL, normalize, rows } from '../src/xmb/catalog.js';
 
 const BASE = 'https://cat.example/media/';
 const app = (id, extra = {}, plat = {}, media = {}) => ({
@@ -37,7 +37,6 @@ test('a catalog built before media.web falls back to the screens, and placeholde
   const out = normalize(doc([real, none])).apps;
   const vgt = out.find((x) => x.id === 'voxel-gt'), aj = out.find((x) => x.id === 'autojam');
   assert.deepEqual(vgt.media.map((x) => [x.kind, x.src, x.label]), [
-    ['video', PLACEHOLDERS['voxel-gt'].loop, 'PREVIEW LOOP · PLACEHOLDER'],
     ['img', `${BASE}voxel-gt/shot-1.png`, ''],
   ]);
   assert.deepEqual(aj.media.map((x) => x.label), ['PLACEHOLDER ART']);
