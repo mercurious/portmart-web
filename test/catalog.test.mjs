@@ -55,6 +55,14 @@ test('release state for the web: a version, unavailable with its reason, or none
   assert.equal(by.site.url, 'https://x.example/');
 });
 
+test('a public pinned download is released without a GitHub resolution', () => {
+  const source = { type: 'pinned', url: 'https://race.example/port.tar.gz', version: '1.2.3', sha256: 'a'.repeat(64) };
+  const catalog = normalize(doc([app('race', { private: false }, { source, resolved: undefined })]));
+  const [race] = rows(catalog.apps)[1].apps;
+  assert.deepEqual(race.release, { version: source.version });
+  assert.equal(race.url, source.url);
+});
+
 test('the web hides private apps; the handheld shows them and leads with INSTALLED from the engine', () => {
   const apps = normalize(doc([app('pub'), app('priv', { private: true }), app('tune', { category: 'media' })])).apps;
   const web = rows(apps);

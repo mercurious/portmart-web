@@ -164,8 +164,10 @@ function infoPanel(a, x, y, w, h) {
     L.push('');
     const needs = (a.tags || []).filter((t) => NEEDS[t]).map((t) => NEEDS[t]);
     if (a.size_mb) kv('SIZE', `${a.size_mb} MB`);
-    kv('SOURCE', a.src === 'web' ? (a.url || 'web').replace(/^https:\/\//, '').replace(/\/$/, '')
-      : a.private ? 'private release' : `github release${a.prerelease ? ' · prerelease' : ''}`);
+    kv('SOURCE', a.private ? 'private release'
+      : a.src === 'web' ? (a.url || 'web').replace(/^https:\/\//, '').replace(/\/$/, '')
+      : a.src === 'pinned' ? a.url.replace(/^https?:\/\//, '').split('/')[0]
+      : `github release${a.prerelease ? ' · prerelease' : ''}`);
     if (a.release && a.release.version) kv('LATEST', a.release.version);
     if (needs.length) kv('NEEDS', needs.join(', '));
     if (a.depends.length) kv('USES', a.depends.join(', '));

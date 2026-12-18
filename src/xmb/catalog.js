@@ -22,14 +22,16 @@ export function normalize(doc, url = CATALOG_URL) {
     const p = (a.platforms || {})['rocknix-aarch64'];
     if (!p || !CATEGORIES.includes(a.category)) continue;
     const src = (p.source || {}).type || 'unknown';
-    const res = p.resolved || null;
+    // Only GitHub releases go through the resolver. A pinned download
+    // already carries its version, URL and checksum in the public catalog.
+    const res = src === 'pinned' ? { status: 'ok', version: p.source.version } : p.resolved;
     const dir = `${base}${a.id}/`;
     const m = a.media || {};
     apps.push({
       id: a.id, name: a.name, short: a.short || a.name, author: a.author, category: a.category,
       tags: a.tags || [], blurb: a.blurb || '', community: !!a.community, private: !!a.private,
       kind: a.kind, depends: a.depends || [], src, rom: !!p.rom,
-      url: src === 'web' ? p.source.url : null,
+      url: src === 'web' || src === 'pinned' ? p.source.url : null,
       size_mb: typeof p.size_mb === 'number' ? p.size_mb : null,
       prerelease: !!(p.source && p.source.prerelease),
       // what the release side says, for the web context (no device there); null for web apps
