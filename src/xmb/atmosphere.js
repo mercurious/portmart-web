@@ -23,27 +23,39 @@ const hex = (c) => { const n = parseInt(c.slice(1), 16); return [(n >> 16) / 255
 const ease = (u) => 1 - Math.pow(1 - Math.min(1, Math.max(0, u)), 3);
 const easeInOut = (u) => { u = Math.min(1, Math.max(0, u)); return u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2; };
 
-function loadMedia(m) {
-  if (!m) return Promise.resolve(null);
-  // Private stills are supplied on demand, never fetched by URL.
-  if (typeof m.src === 'function') {
-    return m.src().then((blob) => blob && createImageBitmap(blob))
-      .then((bm) => bm && ({ el: bm, w: bm.width, h: bm.height, video: false }), () => null);
-  }
+function unloadVideo(v) {
+  v.pause();
+  if (v.src.startsWith('blob:')) URL.revokeObjectURL(v.src);
+  v.removeAttribute('src');
+  v.load();
+}
+
+async function loadMedia(m) {
+  if (!m) return null;
+  const local = typeof m.src === 'function';
+  const blob = local ? await m.src() : null;
+  if (local && !blob) return loadMedia(m.fallback);
   if (m.kind === 'video') {
     const v = document.createElement('video');
-    Object.assign(v, { src: m.src, muted: true, loop: true, playsInline: true, autoplay: true, crossOrigin: 'anonymous' });
-    return new Promise((res) => {
-      v.addEventListener('loadeddata', () => {
-        v.play().catch(() => {});
-        const vm = { el: v, w: v.videoWidth, h: v.videoHeight, video: true, fresh: true };
-        // copy (and re-plate) only when the video presents a new frame, not on every display refresh
-        if (v.requestVideoFrameCallback) { const cb = () => { vm.fresh = true; v.requestVideoFrameCallback(cb); }; v.requestVideoFrameCallback(cb); }
-        else vm.always = true;
-        res(vm);
-      }, { once: true });
-      v.addEventListener('error', () => res(null), { once: true });
-    });
+    Object.assign(v, { muted: true, loop: true, playsInline: true, crossOrigin: 'anonymous' });
+    v.src = local ? URL.createObjectURL(blob) : m.src;
+    try {
+      await v.play();
+    } catch {
+      unloadVideo(v);
+      return loadMedia(m.fallback);
+    }
+    const vm = { el: v, w: v.videoWidth, h: v.videoHeight, video: true, fresh: true };
+    // Copy only when a new frame is presented, not on every display refresh.
+    if (v.requestVideoFrameCallback) {
+      const cb = () => { vm.fresh = true; if (!v.paused) v.requestVideoFrameCallback(cb); };
+      v.requestVideoFrameCallback(cb);
+    } else vm.always = true;
+    return vm;
+  }
+  if (local) {
+    return createImageBitmap(blob)
+      .then((bm) => ({ el: bm, w: bm.width, h: bm.height, video: false }), () => null);
   }
   const img = new Image();
   img.decoding = 'async';
@@ -414,7 +426,7 @@ export async function createAtmosphere(canvas, { fps = 60, gpu = true, rs = 1 } 
   function release(m) {
     if (!m) return;
     r.release(m);
-    if (m.video) m.el.pause();
+    if (m.video) unloadVideo(m.el);
     else m.el.close();
   }
 

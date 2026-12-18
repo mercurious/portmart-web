@@ -124,6 +124,29 @@ test('private gallery loads a slide on demand and discards it and the tile on si
   await assert.rejects(fetch(icon));
 });
 
+test('private preview leads the gallery on demand without renumbering stills', async () => {
+  const revision = 'c'.repeat(64);
+  const index = { revision, apps: [{ id: 'race', screens: [{ caption: 'Road' }, { caption: 'Car' }],
+    video: { caption: 'Lap', poster: 1 } }] };
+  const { engine, sent } = bridge((argv) => {
+    const reply = argv.length === 1 ? index : argv[3] === 'video' ? { video: 'YWJj' } : { image: 'ZGVm' };
+    return { lines: [JSON.stringify(reply)], exit: 0 };
+  });
+  const art = new PrivateArt(engine, () => {});
+  await art.refresh();
+  const [clip, road, car] = art.apps.get('race').media;
+  assert.equal(sent.length, 1);
+  assert.equal(clip.kind, 'video');
+  assert.equal(clip.fallback, car);
+  const movie = await clip.src();
+  assert.equal(movie.type, 'video/mp4');
+  assert.equal(await movie.text(), 'abc');
+  assert.equal((await road.src()).type, 'image/png');
+  assert.equal(sent.at(-1).argv[3], '0');
+  art.clear();
+  assert.equal(await clip.src(), null);
+});
+
 test('a newer catalog wins over a delayed private image, and older launchers keep public art', async () => {
   const { engine } = bridge(() => ({ rejected: true }));
   const old = new PrivateArt(engine, () => assert.fail('no private gallery on this bridge'));
