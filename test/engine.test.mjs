@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import test from 'node:test';
 
 import { EVENT, Engine, binding, friendlyError, parseEvent } from '../src/xmb/engine.js';
+import { PrivateArt } from '../src/xmb/artwork.js';
 
 const FX = JSON.parse(fs.readFileSync(new URL('./engine-fixtures.json', import.meta.url), 'utf8'));
 
@@ -94,6 +95,54 @@ test('cancel sends the cancel op for that job; a list failure throws its friendl
   assert.deepEqual(sent.at(-1), { op: 'cancel', id: job.id });
   assert.equal((await job.done).error, 'cancelled; nothing was changed');
   await assert.rejects(engine.list(), /cancelled/);
+});
+
+test('private gallery loads a slide on demand and discards it and the tile on sign-out', async () => {
+  const bytes = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+  const revision = '1'.repeat(64);
+  const index = { revision, apps: [{ id: 'race', icon: bytes, screens: [{ caption: 'Turn', prototype: true }] }] };
+  let authorized = true;
+  const { engine, sent } = bridge((argv) => {
+    const result = !authorized ? {} : argv.length === 4 ? { image: bytes } : argv.length === 2 ? { revision } : index;
+    return { lines: [JSON.stringify(result)], exit: 0 };
+  });
+  let changes = 0;
+  const art = new PrivateArt(engine, () => changes++);
+  await art.refresh();
+  const { icon, media } = art.apps.get('race');
+  assert.equal(sent.length, 1);
+  assert.equal((await fetch(icon)).headers.get('content-type'), 'image/png');
+  assert.equal(media[0].caption, 'Turn');
+  assert.equal(media[0].label, 'EARLY BUILD');
+  assert.equal(Buffer.from(await (await media[0].src()).arrayBuffer()).toString('base64'), bytes);
+  await art.refresh();
+  assert.equal(changes, 1);
+  authorized = false;
+  await art.refresh();
+  assert.equal(art.apps.size, 0);
+  assert.equal(changes, 2);
+  await assert.rejects(fetch(icon));
+});
+
+test('a newer catalog wins over a delayed private image, and older launchers keep public art', async () => {
+  const { engine } = bridge(() => ({ rejected: true }));
+  const old = new PrivateArt(engine, () => assert.fail('no private gallery on this bridge'));
+  await old.refresh();
+  assert.equal(old.apps.size, 0);
+  let revision = '1'.repeat(64);
+  let finish;
+  const art = new PrivateArt({ run(argv) {
+    const doc = { revision, apps: [{ id: 'race', screens: [{ caption: revision }] }] };
+    return { done: argv.length === 4 ? new Promise((resolve) => { finish = resolve; })
+      : Promise.resolve({ exit: 0, lines: [JSON.stringify(doc)] }) };
+  } }, () => {});
+  await art.refresh();
+  const late = art.apps.get('race').media[0].src();
+  revision = '2'.repeat(64);
+  await art.refresh();
+  finish({ exit: 0, lines: ['{"image":"YWJj"}'] });
+  assert.equal(await late, null);
+  assert.equal(art.apps.get('race').media[0].caption, revision);
 });
 
 test('binding() is the capability check: only a bound function counts', () => {

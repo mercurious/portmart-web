@@ -38,7 +38,9 @@ A launch intro (one of the app's three: Cart Insert, Plasma Stamp, Port Scan) pl
   - `media.web` when the catalog has it: WebP stills, plus an H.264/AV1 loop with a poster.
   - Otherwise the screens' PNGs.
   - Apps without either use `placeholder/`, which is marked on screen.
-- **Private apps** are hidden on the web, and shown on the handheld.
+- **Private apps** are hidden on the web. On a signed-in handheld with portmart 0.1.10 or newer,
+  their tile icons and galleries come from the device's private catalog. Use L1/R1 to browse,
+  or Y for the caption. No private media goes to Pages or the browser's offline cache.
 - **On the handheld:**
   - Startup follows the TUI: `list --cached`, then `sync`, then `list`.
   - Jobs are `install`, `update` and `remove`, with `@step`/`@progress` progress. B cancels a job.

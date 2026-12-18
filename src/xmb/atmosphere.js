@@ -25,6 +25,11 @@ const easeInOut = (u) => { u = Math.min(1, Math.max(0, u)); return u < 0.5 ? 4 *
 
 function loadMedia(m) {
   if (!m) return Promise.resolve(null);
+  // Private stills are supplied on demand, never fetched by URL.
+  if (typeof m.src === 'function') {
+    return m.src().then((blob) => blob && createImageBitmap(blob))
+      .then((bm) => bm && ({ el: bm, w: bm.width, h: bm.height, video: false }), () => null);
+  }
   if (m.kind === 'video') {
     const v = document.createElement('video');
     Object.assign(v, { src: m.src, muted: true, loop: true, playsInline: true, autoplay: true, crossOrigin: 'anonymous' });
@@ -406,6 +411,13 @@ export async function createAtmosphere(canvas, { fps = 60, gpu = true, rs = 1 } 
     },
   };
 
+  function release(m) {
+    if (!m) return;
+    r.release(m);
+    if (m.video) m.el.pause();
+    else m.el.close();
+  }
+
   function frame(now) {
     requestAnimationFrame(frame);
     // half a 120 Hz refresh of slack, so a 30 fps cap lands on every 4th vsync instead of drifting to the 5th
@@ -422,7 +434,7 @@ export async function createAtmosphere(canvas, { fps = 60, gpu = true, rs = 1 } 
         st.mixT = ease(u);
         st.block = Math.round(settled + (st.cell * 2 - settled) * (1 - ease(u * 1.15)));
       }
-      if (u >= 1) { r.release(cur); cur = next; next = null; t0 = 0; st.mixT = 1; st.block = settled; }
+      if (u >= 1) { release(cur); cur = next; next = null; t0 = 0; st.mixT = 1; st.block = settled; }
     } else st.block = settled;
     st.dim += (target.dim - st.dim) * 0.2;
     st.push *= 0.94;
@@ -434,11 +446,17 @@ export async function createAtmosphere(canvas, { fps = 60, gpu = true, rs = 1 } 
 
   return {
     kind: r.kind,
+    clearMedia() {
+      ++want;
+      release(cur); release(next);
+      cur = next = null;
+      t0 = 0;
+    },
     async setMedia(m) {
       const id = ++want;
       const loaded = await loadMedia(m);
-      if (id !== want) { if (loaded && loaded.video) loaded.el.pause(); return; }
-      if (t0 && next) { r.release(cur); cur = next; }
+      if (id !== want) { release(loaded); return; }
+      if (t0 && next) { release(cur); cur = next; }
       if (cur && cur.video) cur.el.pause();
       next = loaded;
       t0 = performance.now();

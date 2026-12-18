@@ -7,6 +7,7 @@
 // running job), X = remove (device; asks first; on an OFFLINE app it retries), [ ]/L1 R1 = media.
 // Touch: swipes are the D-pad, tap = A on the focused title, long-press = info.
 import { createAtmosphere } from './atmosphere.js';
+import { PrivateArt } from './artwork.js';
 import { load, rows } from './catalog.js';
 import { binding, Engine } from './engine.js';
 import { OMP, SUNSET, bigRows, bigWidth, cartColor, grad, logoRows, pixelCanvas, CART } from './glyphs.js';
@@ -45,7 +46,7 @@ function wrap(s, w) {
 // ---- state ----
 const qs = new URLSearchParams(location.search);
 const S = {
-  ctx: 'web', engine: null, catalog: null, error: null,
+  ctx: 'web', engine: null, catalog: null, art: null, error: null,
   states: null,          // device: the engine's `list`, by id
   listing: 'idle',       // device: 'checking' while a network list runs, 'offline' when it failed
   ci: 0, ti: {}, info: false, mi: 0, attract: false,
@@ -73,8 +74,14 @@ function installer() {
   return S.windows ? INSTALL.ps : INSTALL.sh;
 }
 
+function artwork(a) {
+  return a.private ? S.art?.apps.get(a.id) : null;
+}
+
 function mediaOf(a) {
   if (!a || isSpecial(a)) return [];
+  const local = artwork(a);
+  if (local) return local.media;
   return a.media.map((m) => {
     if (m.kind !== 'video' || !m.av1 || S.ctx === 'device') return m;   // the handheld plays H.264
     const v = document.createElement('video');
@@ -281,9 +288,10 @@ function render() {
     const k = i - ti;
     const st = S.ctx === 'device' && !isSpecial(t) ? stateOf(t) : null;
     const mark = st && st.state === 'update' ? '<span class="st b-upd">↻</span>' : st && st.installed ? '<span class="st b-ok">✓</span>' : '';
+    const icon = artwork(t)?.icon || t.icon;
     const img = isSpecial(t)
       ? `<span data-tilelogo="${t.id}"></span><span class="st tl">${t.short}</span>`
-      : t.icon ? `<img src="${esc(t.icon)}" alt="" crossorigin="anonymous" draggable="false">` : '';
+      : icon ? `<img src="${esc(icon)}" alt="" crossorigin="anonymous" draggable="false">` : '';
     H.push(cell(x, fy, tw, th, `tile${k === 0 ? ' focus' : ' dim fade'}`, `${img}${mark}`, `data-tile="${i}" role="button" aria-label="${esc(t.name)}"`));
   }
 
@@ -380,7 +388,9 @@ async function refresh() {
   } catch {
     S.listing = 'offline';
   }
-  render();
+  // The private archive can change even when the public sync returned 304.
+  S.art.refresh();
+  render(); resetMediaClock();
 }
 
 // install | update | remove through the engine; progress from @step / @progress (CONTRACT)
@@ -548,6 +558,19 @@ export async function start() {
     return;
   }
   if (S.ctx === 'device') {
+    S.art = new PrivateArt(S.engine, () => {
+      if (curApp()?.private) {
+        atmo?.clearMedia();
+        lastMedia = null;
+        S.mi = 0;
+        resetMediaClock();
+      }
+      render();
+    });
+    S.art.refresh();
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) S.art.refresh();
+    });
     try { S.states = await S.engine.list(true); } catch { /* the network list below decides */ }
     render();
     // the TUI's startup order (CONTRACT R8): sync, then the network list
